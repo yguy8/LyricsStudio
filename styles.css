@@ -1,0 +1,53 @@
+* {
+      box-sizing: border-box;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      background-color: #07090D;
+      color: #E6EEF8;
+      overflow-x: hidden;
+    }
+
+    /* Scrollbars personalizados estilo editor oscuro */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0B0F17;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1E293B;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+
+    /* Bloques de subtítulos arrastrables en la línea de tiempo */
+    .timeline-clip {
+      user-select: none;
+      touch-action: none;
+      transition: border-color 0.12s ease, background-color 0.12s ease;
+    }
+    .timeline-clip:hover {
+      border-color: #38BDF8;
+    }
+    .timeline-clip.selected {
+      border-color: #22D3EE;
+      box-shadow: 0 0 0 1px #22D3EE, 0 4px 14px rgba(34, 211, 238, 0.25);
+    }
+
+    .resize-handle {
+      width: 8px;
+      cursor: ew-resize;
+      touch-action: none;
+    }
+    .resize-handle:hover {
+      background-color: rgba(34, 211, 238, 0.7);
+    }
+
+    input[type="range"] {
+      accent-color: #22D3EE;
+    }
