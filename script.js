@@ -1,3 +1,4 @@
+
 /**
      * Estado global de la aplicación LyricStudio
      */
@@ -100,49 +101,56 @@
      * Carga de archivo de Audio y decodificación de forma de onda
      */
     async function handleAudioFile(file) {
-      if (!file) return;
-      audioFileName.textContent = file.name;
-      const url = URL.createObjectURL(file);
-      audioElement.src = url;
-      state.audioLoaded = true;
+  if (!file) return;
+  const audioInputEl = document.getElementById('audioInput');
+  const audioNameEl = document.getElementById('audioFileName');
+  const audioEl = document.getElementById('audioElement');
+  const lyricsEl = document.getElementById('lyricsInput') || document.querySelector('textarea');
 
-      audioElement.onloadedmetadata = () => {
-        state.duration = Math.max(5, audioElement.duration || 30);
-        durationDisplay.textContent = formatTime(state.duration);
-        updateTimelineDimensions();
-        if (state.clips.length === 0 && lyricsInput.value.trim()) {
-          autoPlaceLyrics();
-        }
-      };
+  if (audioNameEl) audioNameEl.textContent = file.name;
+  const url = URL.createObjectURL(file);
+  audioEl.src = url;
+  state.audioLoaded = true;
 
-      // Decodificar picos para la forma de onda visual
-      try {
-        const arrayBuffer = await file.arrayBuffer();
-        const tempCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const audioBuffer = await tempCtx.decodeAudioData(arrayBuffer);
-        const rawData = audioBuffer.getChannelData(0);
-        const totalSamples = 1200;
-        const blockSize = Math.floor(rawData.length / totalSamples) || 1;
-        const peaks = [];
-        for (let i = 0; i < totalSamples; i++) {
-          let sum = 0;
-          const start = i * blockSize;
-          for (let j = 0; j < blockSize; j++) {
-            const val = Math.abs(rawData[start + j] || 0);
-            if (val > sum) sum = val;
-          }
-          peaks.push(sum);
-        }
-        state.waveformPeaks = peaks;
-        drawWaveform();
-        tempCtx.close();
-        showToast(`Audio cargado: "${file.name}" (${formatTime(audioBuffer.duration)})`);
-      } catch (err) {
-        console.warn('No se pudo dibujar la onda completa, usando onda simulada:', err);
-        state.waveformPeaks = Array.from({ length: 600 }, (_, i) => 0.25 + 0.55 * Math.abs(Math.sin(i * 0.15)));
-        drawWaveform();
-      }
+  audioEl.onloadedmetadata = () => {
+    state.duration = Math.max(5, audioEl.duration || 30);
+    if (durationDisplay) durationDisplay.textContent = formatTime(state.duration);
+    updateTimelineDimensions();
+    if (state.clips.length === 0 && lyricsEl && lyricsEl.value.trim()) {
+      autoPlaceLyrics();
     }
+  };
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const tempCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const audioBuffer = await tempCtx.decodeAudioData(arrayBuffer);
+    const rawData = audioBuffer.getChannelData(0);
+    const totalSamples = 1200;
+    const blockSize = Math.floor(rawData.length / totalSamples) || 1;
+    const peaks = [];
+    for (let i = 0; i < totalSamples; i++) {
+      let sum = 0;
+      const start = i * blockSize;
+      for (let j = 0; j < blockSize; j++) {
+        const val = Math.abs(rawData[start + j] || 0);
+        if (val > sum) sum = val;
+      }
+      peaks.push(sum);
+    }
+    state.waveformPeaks = peaks;
+    drawWaveform();
+    tempCtx.close();
+    showToast(`Audio cargado: "${file.name}" (${formatTime(audioBuffer.duration)})`);
+  } catch (err) {
+    console.warn('No se pudo dibujar la onda completa, usando onda simulada:', err);
+    state.waveformPeaks = Array.from({ length: 600 }, (_, i) => 0.25 + 0.55 * Math.abs(Math.sin(i * 0.15)));
+    drawWaveform();
+  }
+
+  // Permitir volver a seleccionar el mismo archivo si el usuario quiere recargarlo
+  if (audioInputEl) audioInputEl.value = '';
+}
 
     /**
      * Carga de Imagen de Fondo
@@ -185,32 +193,41 @@
     setupDropzone(document.getElementById('audioDropzone'), handleAudioFile);
     setupDropzone(document.getElementById('imageDropzone'), handleImageFile);
 
+    //Ajusta el formato de la oración 
+
+    function formatSentenceCase(text) {
+      if (!text) return '';
+      const lower = text.trim().toLowerCase();
+      return lower.replace(/[a-záéíóúüñ]/i, (letra) => letra.toUpperCase());
+    }
     /**
      * Parsear letra y acomodar automáticamente en la línea de tiempo
      * Soporta distribución uniforme o análisis inteligente de energía/silencios (Web Audio API)
      */
+    
     function parseLyricsLines() {
-      const rawLines = lyricsInput.value
-        .split('\n')
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
+  const rawLines = lyricsInput.value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
 
-      return rawLines.map((line, index) => {
-        if (line.includes('|')) {
-          const [part1, part2] = line.split('|').map((s) => s.trim());
-          return {
-            id: `clip_${Date.now()}_${index}`,
-            textEn: part1 || '',
-            textEs: part2 || part1 || '',
-          };
-        }
-        return {
-          id: `clip_${Date.now()}_${index}`,
-          textEn: line,
-          textEs: line,
-        };
-      });
+  return rawLines.map((line, index) => {
+    if (line.includes('|')) {
+      const [part1, part2] = line.split('|').map((s) => formatSentenceCase(s));
+      return {
+        id: `clip_${Date.now()}_${index}`,
+        textEn: part1 || '',
+        textEs: part2 || part1 || '',
+      };
     }
+    const formatted = formatSentenceCase(line);
+    return {
+      id: `clip_${Date.now()}_${index}`,
+      textEn: formatted,
+      textEs: formatted,
+    };
+  });
+}
 
     function computeEnergyWeights(numSegments, totalDur) {
       const peaks = state.waveformPeaks;
@@ -738,22 +755,23 @@
     }
 
     selectedClipTextInput.addEventListener('input', (e) => {
-      const clip = state.clips.find((c) => c.id === state.selectedClipId);
-      if (!clip) return;
-      const val = e.target.value;
-      if (val.includes('|')) {
-        const [p1, p2] = val.split('|').map((s) => s.trim());
-        clip.textEn = p1 || '';
-        clip.textEs = p2 || '';
-      } else {
-        clip.textEs = val;
-        if (state.style.langMode === 'es-only') {
-          clip.textEn = val;
-        }
-      }
-      renderTimelineClips();
-      renderPreviewFrame();
-    });
+  const clip = state.clips.find((c) => c.id === state.selectedClipId);
+  if (!clip) return;
+  const val = e.target.value;
+  if (val.includes('|')) {
+    const [p1, p2] = val.split('|').map((s) => formatSentenceCase(s));
+    clip.textEn = p1 || '';
+    clip.textEs = p2 || '';
+  } else {
+    const formatted = formatSentenceCase(val);
+    clip.textEs = formatted;
+    if (state.style.langMode === 'es-only') {
+      clip.textEn = formatted;
+    }
+  }
+  renderTimelineClips();
+  renderPreviewFrame();
+});
 
     // Saltar tiempo al hacer clic en regla u onda de audio
     function seekFromTimelineEvent(e) {
@@ -1115,11 +1133,11 @@
      */
     document.getElementById('btnLoadDemo').addEventListener('click', () => {
       lyricsInput.value = [
-        'Me miras y preguntas en qué estoy pensando',
-        'No sé cómo explicar lo que siento hoy',
-        'Cada nota suena más fuerte cuando estás aquí',
-        'Soy un novato en esto de quererte',
-        'Pero no quiero dejar de cantar esta canción',
+        'Tu futuro depende de tu imaginación',
+        'Tira tus miedos, podemos hacerlo de todos modos',
+        'Deja de preocuparte ahora',
+        'El tiempo pasa, incluso ahora',
+        'Con la melodía que fluye a través de los auriculares',
       ].join('\n');
 
       if (!state.audioLoaded) {
@@ -1139,3 +1157,42 @@
       updateTimelineDimensions();
       renderPreviewFrame();
     };
+
+
+    //modo claro y oscuro
+
+let manualThemeOverride = null; // null = automático por hora | 'light' | 'dark'
+
+function getThemeByCurrentHour() {
+  const hour = new Date().getHours(); // 0 a 23
+  // De 7:00 AM (7) a 5:59 PM (17) -> Light Mode; de 6:00 PM (18) a 6:59 AM (6) -> Dark Mode
+  return hour >= 7 && hour < 18 ? 'light' : 'dark';
+}
+
+function applyTheme(theme, isAuto = false) {
+  const isLight = theme === 'light';
+  document.body.classList.toggle('light-theme', isLight);
+
+  const iconEl = document.getElementById('themeIcon');
+  const labelEl = document.getElementById('themeLabel');
+  if (iconEl) iconEl.textContent = isLight ? '☀️' : '🌙';
+  if (labelEl) {
+    labelEl.textContent = (isLight ? 'Claro' : 'Oscuro') + (isAuto ? ' (Auto)' : '');
+  }
+
+  if (typeof drawRuler === 'function') drawRuler();
+  if (typeof drawWaveform === 'function') drawWaveform();
+}
+
+document.getElementById('btnToggleTheme')?.addEventListener('click', () => {
+  const currentlyLight = document.body.classList.contains('light-theme');
+  manualThemeOverride = currentlyLight ? 'dark' : 'light';
+  applyTheme(manualThemeOverride, false);
+});
+
+// Aplicar al abrir la app y revisar cada minuto si cambia la franja horaria
+applyTheme(getThemeByCurrentHour(), true);
+setInterval(() => {
+  if (!manualThemeOverride) applyTheme(getThemeByCurrentHour(), true);
+}, 60000);
+
